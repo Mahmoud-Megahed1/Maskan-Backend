@@ -91,4 +91,4 @@ Maskan.API/
 ## Author & Engineering Lead
 
 - **Mahmoud Megahed** - Backend Lead & Database Architect
-- Faculty of Computers and Information, Damietta University (IS Department)
+- Faculty of Computers Science and AI, Damietta University (IS Department)
