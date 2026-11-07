@@ -1,0 +1,106 @@
+[
+  {
+    "CityNameAr": "القاهرة",
+    "CityNameEn": "Cairo",
+    "Districts": [
+      { "DistrictNameAr": "التجمع الخامس - منطقة اللوتس", "DistrictNameEn": "New Cairo - El Lotus" },
+      { "DistrictNameAr": "التجمع الخامس - النرجس والنرجس الجديدة", "DistrictNameEn": "New Cairo - El Narges" },
+      { "DistrictNameAr": "التجمع الخامس - منطقة البنفسج", "DistrictNameEn": "New Cairo - El Banafsaj" },
+      { "DistrictNameAr": "التجمع الخامس - منطقة الياسمين", "DistrictNameEn": "New Cairo - El Yasmine" },
+      { "DistrictNameAr": "التجمع الخامس - منطقة جنوب الأكاديمية", "DistrictNameEn": "New Cairo - South Academy" },
+      { "DistrictNameAr": "التجمع الخامس - منطقة الشويفات وغرب الجولف", "DistrictNameEn": "New Cairo - Choueifat & West Golf" },
+      { "DistrictNameAr": "التجمع الخامس - منطقة بيت الوطن", "DistrictNameEn": "New Cairo - Beit El Watan" },
+      { "DistrictNameAr": "التجمع الخامس - منطقة الأندلس", "DistrictNameEn": "New Cairo - Al Andalus" },
+      { "DistrictNameAr": "التجمع الخامس - المستثمرين الشمالية والجنوبية", "DistrictNameEn": "New Cairo - Investors Area" },
+      { "DistrictNameAr": "كمبوند ميفيدا (إعمار مصر)", "DistrictNameEn": "Compound Mivida (Emaar)" },
+      { "DistrictNameAr": "كمبوند هايد بارك التجمع", "DistrictNameEn": "Compound Hyde Park New Cairo" },
+      { "DistrictNameAr": "كمبوند بالم هيلز التجمع", "DistrictNameEn": "Compound Palm Hills New Cairo" },
+      { "DistrictNameAr": "كمبوند ماونتن فيو آي سيتي", "DistrictNameEn": "Compound Mountain View iCity" },
+      { "DistrictNameAr": "كمبوند فيليت (سوديك)", "DistrictNameEn": "Compound Villette (SODIC)" },
+      { "DistrictNameAr": "كمبوند إيست تاون (سوديك)", "DistrictNameEn": "Compound Eastown" },
+      { "DistrictNameAr": "مدينة الرحاب", "DistrictNameEn": "Al Rehab City" },
+      { "DistrictNameAr": "مدينتي", "DistrictNameEn": "Madinaty" },
+      { "DistrictNameAr": "مدينة المستقبل (مستقبل سيتي)", "DistrictNameEn": "Mostakbal City" },
+      { "DistrictNameAr": "مدينة الشروق", "DistrictNameEn": "El Shorouk City" },
+      { "DistrictNameAr": "العاصمة الإدارية الجديدة - الحي السكني R3", "DistrictNameEn": "New Capital - R3" },
+      { "DistrictNameAr": "العاصمة الإدارية الجديدة - الحي السكني R7", "DistrictNameEn": "New Capital - R7" },
+      { "DistrictNameAr": "العاصمة الإدارية الجديدة - الحي السكني R8", "DistrictNameEn": "New Capital - R8" },
+      { "DistrictNameAr": "المعادي - دجلة والمعادي القديمة", "DistrictNameEn": "Maadi - Degla & Sarayat" },
+      { "DistrictNameAr": "المعادي - زهراء المعادي", "DistrictNameEn": "Zahraa El Maadi" },
+      { "DistrictNameAr": "مدينة نصر", "DistrictNameEn": "Nasr City" },
+      { "DistrictNameAr": "مصر الجديدة", "DistrictNameEn": "Heliopolis" },
+      { "DistrictNameAr": "المقطم والهضبة الوسطى", "DistrictNameEn": "Mokattam" },
+      { "DistrictNameAr": "الزمالك", "DistrictNameEn": "Zamalek" }
+    ]
+  },
+  {
+    "CityNameAr": "الجيزة",
+    "CityNameEn": "Giza",
+    "Districts": [
+      { "DistrictNameAr": "مدينة الشيخ زايد - الأحياء السكنية (1 إلى 16)", "DistrictNameEn": "Sheikh Zayed - Residential Districts" },
+      { "DistrictNameAr": "مدينة الشيخ زايد - منطقة زايد الجديدة", "DistrictNameEn": "New Zayed" },
+      { "DistrictNameAr": "كمبوند بيفرلي هيلز (سوديك)", "DistrictNameEn": "Compound Beverly Hills (SODIC)" },
+      { "DistrictNameAr": "كمبوند زايد ديونز", "DistrictNameEn": "Compound Zayed Dunes" },
+      { "DistrictNameAr": "كمبوند أليجريا (سوديك)", "DistrictNameEn": "Compound Allegria (SODIC)" },
+      { "DistrictNameAr": "كمبوند إيتابا الشيخ زايد", "DistrictNameEn": "Compound Etapa Sheikh Zayed" },
+      { "DistrictNameAr": "مدينة 6 أكتوبر - الأحياء من الأول إلى الثاني عشر", "DistrictNameEn": "6th of October - Districts 1 to 12" },
+      { "DistrictNameAr": "مدينة 6 أكتوبر - منطقة التوسعات الشمالية", "DistrictNameEn": "6th of October - Northern Expansions" },
+      { "DistrictNameAr": "مدينة 6 أكتوبر - منطقة الحزام الأخضر", "DistrictNameEn": "6th of October - Green Belt" },
+      { "DistrictNameAr": "كمبوند بالم هيلز أكتوبر", "DistrictNameEn": "Compound Palm Hills October" },
+      { "DistrictNameAr": "كمبوند ماونتن فيو تشيل أوت بارك", "DistrictNameEn": "Compound Mountain View Chillout Park" },
+      { "DistrictNameAr": "حدائق الأهرام", "DistrictNameEn": "Hadayek Al Ahram" },
+      { "DistrictNameAr": "حدائق أكتوبر", "DistrictNameEn": "October Gardens" },
+      { "DistrictNameAr": "الدقي", "DistrictNameEn": "Dokki" },
+      { "DistrictNameAr": "المهندسين", "DistrictNameEn": "Mohandessin" },
+      { "DistrictNameAr": "العجوزة", "DistrictNameEn": "Agouza" }
+    ]
+  },
+  {
+    "CityNameAr": "الإسكندرية",
+    "CityNameEn": "Alexandria",
+    "Districts": [
+      { "DistrictNameAr": "سموحة", "DistrictNameEn": "Smouha" },
+      { "DistrictNameAr": "كفر عبده", "DistrictNameEn": "Kafr Abdo" },
+      { "DistrictNameAr": "رشدي", "DistrictNameEn": "Roushdy" },
+      { "DistrictNameAr": "لوران", "DistrictNameEn": "Loran" },
+      { "DistrictNameAr": "سيدي جابر", "DistrictNameEn": "Sidi Gaber" },
+      { "DistrictNameAr": "سان ستيفانو وجليم", "DistrictNameEn": "San Stefano & Glim" },
+      { "DistrictNameAr": "ميامي وسيدي بشر", "DistrictNameEn": "Miami & Sidi Bishr" },
+      { "DistrictNameAr": "المنتزه والمعمورة", "DistrictNameEn": "Montazah & Mamoura" },
+      { "DistrictNameAr": "كينج مريوط", "DistrictNameEn": "King Mariout" }
+    ]
+  },
+  {
+    "CityNameAr": "الساحل الشمالي ومطروح",
+    "CityNameEn": "North Coast & Matrouh",
+    "Districts": [
+      { "DistrictNameAr": "مدينة العلمين الجديدة والأبراج الشاطئية", "DistrictNameEn": "New Alamein City & Towers" },
+      { "DistrictNameAr": "سيدي عبد الرحمن - مراسي وأمواج", "DistrictNameEn": "Sidi Abdel Rahman - Marassi & Amwaj" },
+      { "DistrictNameAr": "منطقة رأس الحكمة", "DistrictNameEn": "Ras El Hekma" },
+      { "DistrictNameAr": "منطقة هاسيندا باي وهاسيندا وايت", "DistrictNameEn": "Hacienda Bay & White" },
+      { "DistrictNameAr": "مارينا العلمين", "DistrictNameEn": "Marina El Alamein" },
+      { "DistrictNameAr": "مرسى مطروح", "DistrictNameEn": "Marsa Matrouh" }
+    ]
+  },
+  {
+    "CityNameAr": "البحر الأحمر وجنوب سيناء",
+    "CityNameEn": "Red Sea & South Sinai",
+    "Districts": [
+      { "DistrictNameAr": "مدينة الجونة", "DistrictNameEn": "El Gouna" },
+      { "DistrictNameAr": "منطقة سهل حشيش", "DistrictNameEn": "Sahl Hasheesh" },
+      { "DistrictNameAr": "الغردقة - الممشى السياحي والكوثر", "DistrictNameEn": "Hurghada - Touristic Promenade" },
+      { "DistrictNameAr": "خليج سوما باي ومكادي", "DistrictNameEn": "Soma Bay & Makadi" },
+      { "DistrictNameAr": "مدينة شرم الشيخ", "DistrictNameEn": "Sharm El Sheikh" }
+    ]
+  },
+  {
+    "CityNameAr": "دمياط والدقهلية",
+    "CityNameEn": "Damietta & Dakahlia",
+    "Districts": [
+      { "DistrictNameAr": "مدينة دمياط الجديدة", "DistrictNameEn": "New Damietta City" },
+      { "DistrictNameAr": "مدينة رأس البر", "DistrictNameEn": "Ras El Bar City" },
+      { "DistrictNameAr": "مدينة المنصورة الجديدة", "DistrictNameEn": "New Mansoura City" },
+      { "DistrictNameAr": "المنصورة - منطقة المشاية والجامعة", "DistrictNameEn": "Mansoura - University Area" }
+    ]
+  }
+]
