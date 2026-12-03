@@ -480,3 +480,9 @@ $RECYCLE.BIN/
 
 # Vim temporary swap files
 *.swp
+
+.agent/
+.agents/
+GEMINI.md
+Untitled-1.py
+Maskan.API/wwwroot/uploads/

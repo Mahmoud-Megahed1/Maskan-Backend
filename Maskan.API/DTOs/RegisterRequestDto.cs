@@ -3,15 +3,16 @@ namespace Maskan.API.DTOs.Auth
 {
     public class RegisterRequestDto
     {
-        [Required(ErrorMessage = "الاسم بالكامل مطلوب")]
-        [StringLength (100 , MinimumLength = 3 , ErrorMessage = "الاسم بالكامل يجب ان يكون بين 3 و 100 حرف")]
+        [Required(ErrorMessage = "Full name is required.")]
+        [StringLength(100, MinimumLength = 3, ErrorMessage = "Name must be between 3 and 100 characters.")]
         public string Name { get; set; } = string.Empty;
 
-        [Required(ErrorMessage = "البريد الإلكتروني مطلوب")]
-        [EmailAddress(ErrorMessage = "صيغه البريد الاكتروني غير صحيحه")]
+        [Required(ErrorMessage = "Email is required.")]
+        [EmailAddress(ErrorMessage = "Invalid email format.")]
         public string Email { get; set; } = string.Empty;
-        [Required(ErrorMessage = "كلمه المرور مطلوبه")]
-        [MinLength(6, ErrorMessage = "كلمه المرور يجب ان الا تقل عن 6 احرف")]
+
+        [Required(ErrorMessage = "Password is required.")]
+        [MinLength(6, ErrorMessage = "Password must be at least 6 characters.")]
         public string Password { get; set; } = string.Empty;
         public string? PhoneNumber { get; set; }
     }

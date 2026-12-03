@@ -3,10 +3,11 @@ namespace Maskan.API.DTOs.Auth
 {
     public class LoginRequestDto
     {
-        [Required(ErrorMessage = "البريد الاكتروني مطلوب")]
-        [EmailAddress(ErrorMessage = "صيغه البريد الاكتروني غير صحيحه")]
+        [Required(ErrorMessage = "Email is required.")]
+        [EmailAddress(ErrorMessage = "Invalid email format.")]
         public string Email { get; set; } = string.Empty;
-        [Required (ErrorMessage ="كلمه المرور مطلوبه ")]
+
+        [Required(ErrorMessage = "Password is required.")]
         public string Password { get; set; } = string.Empty;
     }
 }
