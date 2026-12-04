@@ -5,12 +5,15 @@ namespace Maskan.API.DTOs.Valuation
     public class ValuationRequestDto
     {
         [Required]
+        [MaxLength(100)]
         public string City { get; set; } = "Cairo";
 
         [Required]
+        [MaxLength(100)]
         public string District { get; set; } = string.Empty;
 
         [Required]
+        [MaxLength(50)]
         public string PropertyType { get; set; } = "Apartment";
 
         [Required]
@@ -26,11 +29,13 @@ namespace Maskan.API.DTOs.Valuation
         [Range(0, 30)]
         public int Bathrooms { get; set; }
 
+        [MaxLength(50)]
         public string Finishing { get; set; } = "Lux";
 
         [Range(1, 1000000000)]
         public double AskingPrice { get; set; }
 
+        [MaxLength(25, ErrorMessage = "Too many amenities provided.")]
         public List<string> Amenities { get; set; } = new List<string>();
     }
 

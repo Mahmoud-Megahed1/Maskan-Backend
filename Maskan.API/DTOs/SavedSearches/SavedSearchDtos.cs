@@ -4,10 +4,18 @@ namespace Maskan.API.DTOs.SavedSearches
 {
     public class SearchFiltersDto
     {
+        [MaxLength(200)]
         public string? Query { get; set; }
+
+        [MaxLength(20)]
         public string? ListingType { get; set; }
+
+        [MaxLength(50)]
         public string? PropertyType { get; set; }
+
+        [MaxLength(50)]
         public string? Category { get; set; }
+
         public decimal? MinPrice { get; set; }
         public decimal? MaxPrice { get; set; }
         public int? Bedrooms { get; set; }

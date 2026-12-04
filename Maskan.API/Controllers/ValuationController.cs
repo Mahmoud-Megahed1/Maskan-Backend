@@ -1,11 +1,13 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 using Maskan.API.DTOs.Valuation;
 using Maskan.API.Services;
 
 namespace Maskan.API.Controllers
 {
     [Authorize]
+    [EnableRateLimiting("valuation")]
     [ApiController]
     [Route("api/[controller]")]
     [Produces("application/json")]

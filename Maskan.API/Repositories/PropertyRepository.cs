@@ -19,13 +19,14 @@ namespace Maskan.API.Repositories
                 .Include(p => p.District).ThenInclude(d => d.City)
                 .Include(p => p.Owner)
                 .Include(p => p.PropertyImages)
-                .Include(p => p.PropertyAmenities).ThenInclude(pa => pa.Amenity)
-                .Include(p => p.Favorites);
+                .Include(p => p.PropertyAmenities).ThenInclude(pa => pa.Amenity);
         }
 
         public async Task<(IReadOnlyList<Property> Items, int TotalCount)> GetFilteredAsync(PropertyFilterDto filter)
         {
-            var query = BuildDetailedQuery().Where(p => p.IsActive);
+            var query = _context.Properties
+                .AsNoTracking()
+                .Where(p => p.IsActive);
 
             if (!string.IsNullOrWhiteSpace(filter.Query))
             {
@@ -54,22 +55,38 @@ namespace Maskan.API.Repositories
             }
 
             if (!string.IsNullOrWhiteSpace(filter.ListingType))
-                query = query.Where(p => p.ListingType.ToLower() == filter.ListingType.Trim().ToLower());
+            {
+                var listingType = filter.ListingType.Trim().ToLower();
+                query = query.Where(p => p.ListingType == listingType);
+            }
             if (!string.IsNullOrWhiteSpace(filter.PropertyType))
-                query = query.Where(p => p.PropertyType.ToLower() == filter.PropertyType.Trim().ToLower());
+            {
+                var propertyType = filter.PropertyType.Trim();
+                query = query.Where(p => p.PropertyType == propertyType);
+            }
             if (!string.IsNullOrWhiteSpace(filter.Category))
-                query = query.Where(p => p.Category.ToLower() == filter.Category.Trim().ToLower());
+            {
+                var category = filter.Category.Trim().ToLower();
+                query = query.Where(p => p.Category == category);
+            }
             if (filter.MinPrice.HasValue)
                 query = query.Where(p => p.Price >= filter.MinPrice.Value);
             if (filter.MaxPrice.HasValue)
                 query = query.Where(p => p.Price <= filter.MaxPrice.Value);
-            if (filter.Bedrooms is > 0)
-                query = query.Where(p => p.Bedrooms >= filter.Bedrooms.Value);
+            if (filter.Bedrooms.HasValue && filter.Bedrooms.Value >= 0)
+                query = query.Where(p => filter.Bedrooms.Value == 0 ? p.Bedrooms == 0 : p.Bedrooms >= filter.Bedrooms.Value);
 
             var totalCount = await query.CountAsync();
             var page = filter.Page < 1 ? 1 : filter.Page;
             var items = await query
+                .AsNoTrackingWithIdentityResolution()
+                .AsSplitQuery()
+                .Include(p => p.District).ThenInclude(d => d.City)
+                .Include(p => p.Owner)
+                .Include(p => p.PropertyImages)
+                .Include(p => p.PropertyAmenities).ThenInclude(pa => pa.Amenity)
                 .OrderByDescending(p => p.CreatedAt)
+                .ThenByDescending(p => p.PropertyId)
                 .Skip((page - 1) * filter.PageSize)
                 .Take(filter.PageSize)
                 .ToListAsync();
@@ -81,6 +98,7 @@ namespace Maskan.API.Repositories
             => await BuildDetailedQuery()
                 .Where(p => p.IsActive)
                 .OrderByDescending(p => p.CreatedAt)
+                .ThenByDescending(p => p.PropertyId)
                 .Take(count)
                 .ToListAsync();
 
@@ -98,17 +116,44 @@ namespace Maskan.API.Repositories
             => await BuildDetailedQuery()
                 .Where(p => p.OwnerId == ownerId && p.IsActive)
                 .OrderByDescending(p => p.CreatedAt)
+                .Take(200)
                 .ToListAsync();
 
         public async Task<IReadOnlyList<Property>> GetFavoritesByUserIdAsync(string userId)
             => await BuildDetailedQuery()
                 .Where(p => p.IsActive && p.Favorites.Any(f => f.UserId == userId))
                 .OrderByDescending(p => p.CreatedAt)
+                .Take(200)
                 .ToListAsync();
+
+        public async Task<HashSet<int>> GetFavoritePropertyIdsAsync(string userId, IEnumerable<int> propertyIds)
+        {
+            var idList = propertyIds.Distinct().ToList();
+            if (idList.Count == 0) return [];
+            var saved = await _context.Favorites
+                .AsNoTracking()
+                .Where(f => f.UserId == userId && idList.Contains(f.PropertyId))
+                .Select(f => f.PropertyId)
+                .ToListAsync();
+            return saved.ToHashSet();
+        }
+
+        public async Task RemoveFavoriteAsync(int propertyId, string userId)
+        {
+            await _context.Favorites
+                .Where(f => f.PropertyId == propertyId && f.UserId == userId)
+                .ExecuteDeleteAsync();
+        }
+
+        public async Task<District?> GetDistrictWithCityByIdAsync(int districtId)
+            => await _context.Districts
+                .AsNoTracking()
+                .Include(d => d.City)
+                .FirstOrDefaultAsync(d => d.DistrictId == districtId);
 
         public async Task<District?> FindDistrictByLocationAsync(string locationText)
         {
-            var raw = locationText.Trim();
+            var raw = (locationText ?? string.Empty).Trim();
             var q = raw.ToLower();
             if (!string.IsNullOrEmpty(q))
             {
@@ -124,7 +169,10 @@ namespace Maskan.API.Repositories
                         d.City.CityNameEn.ToLower().Contains(firstPart));
                 if (matched != null) return matched;
             }
-            return await _context.Districts.AsNoTracking().FirstOrDefaultAsync();
+            return await _context.Districts
+                .AsNoTracking()
+                .Include(d => d.City)
+                .FirstOrDefaultAsync();
         }
 
         public async Task<IReadOnlyList<Amenity>> GetAmenitiesByNamesAsync(IEnumerable<string> names)

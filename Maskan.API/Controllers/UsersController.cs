@@ -39,7 +39,10 @@ namespace Maskan.API.Controllers
             var user = await _userManager.FindByIdAsync(CurrentUserId);
             if (user == null) return NotFound(new { message = "User not found." });
 
-            user.FullName = dto.Name.Trim();
+            var trimmedName = dto.Name.Trim();
+            if (trimmedName.Length < 3) return BadRequest(new { message = "Name must be at least 3 characters." });
+
+            user.FullName = trimmedName;
             if (dto.Phone != null) user.PhoneNumber = string.IsNullOrWhiteSpace(dto.Phone) ? null : dto.Phone.Trim();
 
             var oldAvatar = user.AvatarFileName;
@@ -57,7 +60,17 @@ namespace Maskan.API.Controllers
                 }
             }
 
-            var result = await _userManager.UpdateAsync(user);
+            IdentityResult result;
+            try
+            {
+                result = await _userManager.UpdateAsync(user);
+            }
+            catch
+            {
+                if (newAvatar != null) _fileService.DeleteFile(newAvatar);
+                throw;
+            }
+
             if (!result.Succeeded)
             {
                 if (newAvatar != null) _fileService.DeleteFile(newAvatar);

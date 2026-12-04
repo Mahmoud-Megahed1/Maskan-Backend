@@ -17,6 +17,11 @@ namespace Maskan.API.Services
 
         public async Task<ValuationResultDto> PredictAsync(ValuationRequestDto request, CancellationToken cancellationToken = default)
         {
+            var safeListingType = (request.ListingType ?? "sale").Trim().ToLowerInvariant() == "rent" ? "rent" : "sale";
+            var safeArea = Math.Clamp(double.IsFinite(request.Area) ? request.Area : 100, 11, 5000);
+            var safeAsking = Math.Clamp(double.IsFinite(request.AskingPrice) ? request.AskingPrice : 1, 1, 1_000_000_000);
+            var safeFinishing = string.IsNullOrWhiteSpace(request.Finishing) ? "Lux" : request.Finishing.Trim();
+
             try
             {
                 var client = _httpClientFactory.CreateClient("MaskanAI");
@@ -25,12 +30,12 @@ namespace Maskan.API.Services
                     City = string.IsNullOrWhiteSpace(request.City) ? "Cairo" : request.City.Trim(),
                     District = string.IsNullOrWhiteSpace(request.District) ? "New Cairo - El Lotus" : request.District.Trim(),
                     PropertyType = string.IsNullOrWhiteSpace(request.PropertyType) ? "Apartment" : request.PropertyType.Trim(),
-                    ListingType = request.ListingType.Trim().ToLowerInvariant() == "rent" ? "rent" : "sale",
-                    Area = Math.Max(11, request.Area),
+                    ListingType = safeListingType,
+                    Area = safeArea,
                     Bedrooms = Math.Clamp(request.Bedrooms, 0, 30),
                     Bathrooms = Math.Clamp(request.Bathrooms, 0, 30),
-                    Finishing = string.IsNullOrWhiteSpace(request.Finishing) ? "Lux" : request.Finishing.Trim(),
-                    AskingPrice = Math.Max(1, request.AskingPrice),
+                    Finishing = safeFinishing,
+                    AskingPrice = safeAsking,
                     Amenities = request.Amenities ?? []
                 };
 
@@ -51,29 +56,44 @@ namespace Maskan.API.Services
                 }
                 _logger.LogWarning("Maskan.AI returned status {StatusCode}; using local valuation fallback.", (int)response.StatusCode);
             }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                throw;
+            }
             catch (Exception ex)
             {
                 _logger.LogWarning(ex, "Maskan.AI service unreachable; using local valuation fallback.");
             }
 
-            return BuildFallbackValuation(request);
+            return BuildFallbackValuation(safeListingType, safeFinishing, safeArea, safeAsking, request.Amenities);
         }
 
-        private static ValuationResultDto BuildFallbackValuation(ValuationRequestDto request)
+        private static ValuationResultDto BuildFallbackValuation(
+            string listingType,
+            string finishing,
+            double areaValue,
+            double askingValue,
+            List<string>? amenities)
         {
-            var isRent = request.ListingType.Trim().Equals("rent", StringComparison.OrdinalIgnoreCase);
+            var isRent = listingType.Equals("rent", StringComparison.OrdinalIgnoreCase);
             var baseRate = isRent ? 280m : 42000m;
-            var finishingMult = request.Finishing.Trim().ToLowerInvariant() switch
+            var finishingMult = finishing.ToLowerInvariant() switch
             {
-                "core" => 0.88m,
-                "semi" => 0.94m,
+                "core" or "core & shell" or "unfinished" => 0.88m,
+                "semi" or "semi-finished" => 0.94m,
+                "super lux" => 1.05m,
                 "ultra lux" => 1.10m,
                 _ => 1.00m
             };
-            var amenityBonus = 1m + Math.Min(request.Amenities?.Count ?? 0, 6) * 0.02m;
-            var safeArea = (decimal)Math.Max(11, request.Area);
+            var uniqueAmenities = (amenities ?? [])
+                .Where(a => !string.IsNullOrWhiteSpace(a))
+                .Select(a => a.Trim())
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .Count();
+            var amenityBonus = 1m + Math.Min(uniqueAmenities, 6) * 0.02m;
+            var safeArea = (decimal)areaValue;
             var fairPrice = Math.Round(safeArea * baseRate * finishingMult * amenityBonus, 2);
-            var asking = (decimal)Math.Max(1, request.AskingPrice);
+            var asking = (decimal)askingValue;
             var ratio = fairPrice > 0 ? asking / fairPrice : 1m;
             var dealRating = ratio < 0.85m ? "good" : ratio > 1.15m ? "bad" : "fair";
 
@@ -82,7 +102,7 @@ namespace Maskan.API.Services
                 EstimatedFairPrice = fairPrice,
                 DealRating = dealRating,
                 PricePerSqm = Math.Round(fairPrice / safeArea, 2),
-                ConfidenceScore = 0.72
+                ConfidenceScore = 0.45
             };
         }
 

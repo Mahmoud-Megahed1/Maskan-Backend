@@ -1,5 +1,6 @@
 ﻿using System.ComponentModel.DataAnnotations;
 using Maskan.API.Common.Attributes;
+
 namespace Maskan.API.DTOs.Properties
 {
     public class CreatePropertyDto
@@ -9,6 +10,7 @@ namespace Maskan.API.DTOs.Properties
         public string Title { get; set; } = string.Empty;
 
         [Required(ErrorMessage = "Property type is required.")]
+        [MaxLength(50, ErrorMessage = "Property type cannot exceed 50 characters.")]
         public string Type { get; set; } = string.Empty;
 
         [Required(ErrorMessage = "Listing type is required.")]
@@ -49,8 +51,9 @@ namespace Maskan.API.DTOs.Properties
 
         [MaxLength(2000, ErrorMessage = "Amenities exceeds maximum length.")]
         public string? Amenities { get; set; }
-        [AllowedExtensions([".jpg", ".jpeg", ".png" , ".webp"] , maxFileSizeInMb:10)]
-        public List<IFormFile> Images { get; set; } = new List<IFormFile>();
 
+        [MaxLength(10, ErrorMessage = "You can upload at most 10 images per request.")]
+        [AllowedExtensions([".jpg", ".jpeg", ".png", ".webp"], maxFileSizeInMb: 10)]
+        public List<IFormFile> Images { get; set; } = new List<IFormFile>();
     }
 }

@@ -2,6 +2,7 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 using Maskan.API.Data;
 using Maskan.API.DTOs.Auth;
 using Maskan.API.Entities;
@@ -25,6 +26,7 @@ namespace Maskan.API.Controllers
             _context = context;
         }
 
+        [EnableRateLimiting("auth")]
         [HttpPost("register")]
         [ProducesResponseType(typeof(AuthResponseDto), StatusCodes.Status200OK)]
         [ProducesResponseType(StatusCodes.Status400BadRequest)]
@@ -41,7 +43,7 @@ namespace Maskan.API.Controllers
                 UserName = request.Email,
                 Email = request.Email,
                 FullName = request.Name.Trim(),
-                PhoneNumber = request.PhoneNumber,
+                PhoneNumber = string.IsNullOrWhiteSpace(request.PhoneNumber) ? null : request.PhoneNumber.Trim(),
                 Role = "Buyer",
                 CreatedAt = DateTime.UtcNow
             };
@@ -53,7 +55,13 @@ namespace Maskan.API.Controllers
                 return BadRequest(new { message = errors });
             }
 
-            await _userManager.AddToRoleAsync(user, "Buyer");
+            var roleResult = await _userManager.AddToRoleAsync(user, "Buyer");
+            if (!roleResult.Succeeded)
+            {
+                await _userManager.DeleteAsync(user);
+                var roleErrors = string.Join(", ", roleResult.Errors.Select(e => e.Description));
+                return BadRequest(new { message = roleErrors });
+            }
 
             _context.Notifications.Add(new AppNotification
             {
@@ -68,16 +76,29 @@ namespace Maskan.API.Controllers
             return Ok(await BuildAuthResponseAsync(user));
         }
 
+        [EnableRateLimiting("auth")]
         [HttpPost("login")]
         [ProducesResponseType(typeof(AuthResponseDto), StatusCodes.Status200OK)]
         [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+        [ProducesResponseType(StatusCodes.Status423Locked)]
         public async Task<IActionResult> Login([FromBody] LoginRequestDto request)
         {
             var user = await _userManager.FindByEmailAsync(request.Email);
+            if (user != null && await _userManager.IsLockedOutAsync(user))
+            {
+                return StatusCode(StatusCodes.Status423Locked, new { message = "Account is temporarily locked due to multiple failed login attempts. Try again later." });
+            }
+
             if (user == null || !await _userManager.CheckPasswordAsync(user, request.Password))
             {
+                if (user != null)
+                {
+                    await _userManager.AccessFailedAsync(user);
+                }
                 return Unauthorized(new { message = "Invalid email or password." });
             }
+
+            await _userManager.ResetAccessFailedCountAsync(user);
             return Ok(await BuildAuthResponseAsync(user));
         }
 
@@ -98,23 +119,27 @@ namespace Maskan.API.Controllers
             {
                 return NotFound(new { message = "User not found." });
             }
-            return Ok(MapToUserDto(user));
+            return Ok(await MapToUserDtoAsync(user));
         }
 
         private async Task<AuthResponseDto> BuildAuthResponseAsync(ApplicationUser user) => new()
         {
             Token = await _tokenService.CreateTokenAsync(user),
-            User = MapToUserDto(user)
+            User = await MapToUserDtoAsync(user)
         };
 
-        private static UserDto MapToUserDto(ApplicationUser user) => new()
+        private async Task<UserDto> MapToUserDtoAsync(ApplicationUser user)
         {
-            Id = user.Id,
-            Name = user.FullName,
-            Email = user.Email ?? string.Empty,
-            Phone = user.PhoneNumber,
-            Role = user.Role,
-            Avatar = user.AvatarFileName
-        };
+            var roles = await _userManager.GetRolesAsync(user);
+            return new UserDto
+            {
+                Id = user.Id,
+                Name = user.FullName,
+                Email = user.Email ?? string.Empty,
+                Phone = user.PhoneNumber,
+                Role = roles.FirstOrDefault() ?? user.Role,
+                Avatar = user.AvatarFileName
+            };
+        }
     }
 }

@@ -32,6 +32,7 @@ namespace Maskan.API.Controllers
                 .AsNoTracking()
                 .Where(s => s.UserId == CurrentUserId)
                 .OrderByDescending(s => s.CreatedAt)
+                .Take(100)
                 .ToListAsync();
 
             var result = rows.Select(s => new SavedSearchDto
@@ -52,11 +53,17 @@ namespace Maskan.API.Controllers
         {
             if (string.IsNullOrEmpty(CurrentUserId)) return Unauthorized(new { message = "Invalid or expired token." });
 
+            var filtersJson = JsonSerializer.Serialize(dto.Filters);
+            if (filtersJson.Length > 2000)
+            {
+                return BadRequest(new { message = "Saved search filters are too large." });
+            }
+
             var entity = new SavedSearch
             {
                 UserId = CurrentUserId,
                 Label = dto.Label.Trim(),
-                FiltersJson = JsonSerializer.Serialize(dto.Filters),
+                FiltersJson = filtersJson,
                 CreatedAt = DateTime.UtcNow
             };
 

@@ -1,4 +1,5 @@
 ﻿using System.Text.Json;
+using Microsoft.EntityFrameworkCore;
 using Maskan.API.DTOs.Properties;
 using Maskan.API.DTOs.Valuation;
 using Maskan.API.Entities;
@@ -22,7 +23,7 @@ namespace Maskan.API.Services
         public async Task<IReadOnlyList<PropertyDto>> GetFeaturedAsync(string? currentUserId)
         {
             var properties = await _unitOfWork.Properties.GetFeaturedAsync();
-            return properties.Select(p => MapToDto(p, currentUserId)).ToList();
+            return await BuildDtosWithFavoritesAsync(properties, currentUserId);
         }
 
         public async Task<PropertyPageDto> GetFilteredAsync(PropertyFilterDto filter, string? currentUserId)
@@ -30,7 +31,7 @@ namespace Maskan.API.Services
             var (items, totalCount) = await _unitOfWork.Properties.GetFilteredAsync(filter);
             return new PropertyPageDto
             {
-                Items = items.Select(p => MapToDto(p, currentUserId)).ToList(),
+                Items = await BuildDtosWithFavoritesAsync(items, currentUserId),
                 Total = totalCount
             };
         }
@@ -38,19 +39,22 @@ namespace Maskan.API.Services
         public async Task<PropertyDto?> GetByIdAsync(int id, string? currentUserId)
         {
             var property = await _unitOfWork.Properties.GetByIdWithDetailsAsync(id);
-            return property == null ? null : MapToDto(property, currentUserId);
+            if (property == null) return null;
+            var isSaved = !string.IsNullOrEmpty(currentUserId)
+                && (await _unitOfWork.Properties.GetFavoritePropertyIdsAsync(currentUserId, [property.PropertyId])).Contains(property.PropertyId);
+            return MapToDto(property, isSaved);
         }
 
         public async Task<IReadOnlyList<PropertyDto>> GetMyPropertiesAsync(string userId)
         {
             var properties = await _unitOfWork.Properties.GetByOwnerIdAsync(userId);
-            return properties.Select(p => MapToDto(p, userId)).ToList();
+            return await BuildDtosWithFavoritesAsync(properties, userId);
         }
 
         public async Task<IReadOnlyList<PropertyDto>> GetFavoritesAsync(string userId)
         {
             var properties = await _unitOfWork.Properties.GetFavoritesByUserIdAsync(userId);
-            return properties.Select(p => MapToDto(p, userId)).ToList();
+            return properties.Select(p => MapToDto(p, isSaved: true)).ToList();
         }
 
         public async Task<bool> AddFavoriteAsync(int propertyId, string userId)
@@ -62,26 +66,28 @@ namespace Maskan.API.Services
             var alreadySaved = await favRepo.AnyAsync(f => f.PropertyId == propertyId && f.UserId == userId);
             if (!alreadySaved)
             {
-                await favRepo.AddAsync(new Favorite { PropertyId = propertyId, UserId = userId });
-                await _unitOfWork.CompleteAsync();
+                try
+                {
+                    await favRepo.AddAsync(new Favorite { PropertyId = propertyId, UserId = userId });
+                    await _unitOfWork.CompleteAsync();
+                }
+                catch (DbUpdateException)
+                {
+                    var confirmed = await favRepo.AnyAsync(f => f.PropertyId == propertyId && f.UserId == userId);
+                    if (!confirmed) throw;
+                }
             }
             return true;
         }
 
         public async Task RemoveFavoriteAsync(int propertyId, string userId)
         {
-            var favRepo = _unitOfWork.Repository<Favorite>();
-            var fav = await favRepo.FindFirstAsync(f => f.PropertyId == propertyId && f.UserId == userId);
-            if (fav != null)
-            {
-                favRepo.Delete(fav);
-                await _unitOfWork.CompleteAsync();
-            }
+            await _unitOfWork.Properties.RemoveFavoriteAsync(propertyId, userId);
         }
 
         public async Task<PropertyDto> CreateAsync(CreatePropertyDto dto, string userId)
         {
-            var districtId = await ResolveDistrictIdAsync(dto);
+            var district = await ResolveDistrictAsync(dto);
             var property = new Property
             {
                 Title = dto.Title.Trim(),
@@ -95,20 +101,35 @@ namespace Maskan.API.Services
                 Bathrooms = dto.Baths,
                 Latitude = dto.Latitude,
                 Longitude = dto.Longitude,
-                DistrictId = districtId,
+                DistrictId = district.DistrictId,
                 OwnerId = userId,
                 CreatedAt = DateTime.UtcNow
             };
 
             var amenityNames = ParseAmenityNames(dto.Amenities);
-            await AttachValuationAsync(property, dto.Location, amenityNames);
-            await AppendImagesAsync(property, dto.Images);
-            await AttachAmenitiesAsync(property, amenityNames);
+            var matchedAmenities = await _unitOfWork.Properties.GetAmenitiesByNamesAsync(amenityNames);
+            var canonicalAmenities = matchedAmenities.Count > 0
+                ? matchedAmenities.Select(a => a.NameEn).ToList()
+                : amenityNames;
 
-            await _unitOfWork.Properties.AddAsync(property);
-            await _unitOfWork.CompleteAsync();
+            var savedFiles = new List<string>();
+            try
+            {
+                await AttachValuationAsync(property, district, canonicalAmenities);
+                await AppendImagesAsync(property, dto.Images, savedFiles);
+                AttachMatchedAmenities(property, matchedAmenities);
+
+                await _unitOfWork.Properties.AddAsync(property);
+                await _unitOfWork.CompleteAsync();
+            }
+            catch
+            {
+                CleanupFiles(savedFiles);
+                throw;
+            }
+
             var created = await _unitOfWork.Properties.GetByIdWithDetailsAsync(property.PropertyId);
-            return MapToDto(created!, userId);
+            return MapToDto(created!, isSaved: false);
         }
 
         public async Task<PropertyDto?> UpdateAsync(int id, UpdatePropertyDto dto, string userId)
@@ -119,7 +140,8 @@ namespace Maskan.API.Services
             if (property.OwnerId != userId)
                 throw new UnauthorizedAccessException("You do not have permission to modify this property.");
 
-            property.DistrictId = await ResolveDistrictIdAsync(dto);
+            var district = await ResolveDistrictAsync(dto);
+            property.DistrictId = district.DistrictId;
             property.Title = dto.Title.Trim();
             property.Description = dto.Description.Trim();
             property.PropertyType = dto.Type.Trim();
@@ -133,34 +155,33 @@ namespace Maskan.API.Services
             property.Longitude = dto.Longitude;
 
             var obsoleteFiles = CollectRemovedImagePaths(property, dto.KeepImages);
-            var newlySavedFiles = await AppendImagesAsync(property, dto.Images);
-            if (property.PropertyImages.Count > 0 && !property.PropertyImages.Any(i => i.IsPrimary))
-                property.PropertyImages.First().IsPrimary = true;
-
-            var amenityNames = ParseAmenityNames(dto.Amenities);
-            await SyncAmenitiesAsync(property, amenityNames);
-            await AttachValuationAsync(property, dto.Location, amenityNames);
+            var newlySavedFiles = new List<string>();
 
             try
             {
+                await AppendImagesAsync(property, dto.Images, newlySavedFiles);
+                if (property.PropertyImages.Count > 0 && !property.PropertyImages.Any(i => i.IsPrimary))
+                    property.PropertyImages.First().IsPrimary = true;
+
+                var amenityNames = ParseAmenityNames(dto.Amenities);
+                var matchedAmenities = await _unitOfWork.Properties.GetAmenitiesByNamesAsync(amenityNames);
+                var canonicalAmenities = matchedAmenities.Count > 0
+                    ? matchedAmenities.Select(a => a.NameEn).ToList()
+                    : amenityNames;
+
+                SyncMatchedAmenities(property, matchedAmenities);
+                await AttachValuationAsync(property, district, canonicalAmenities);
                 await _unitOfWork.CompleteAsync();
             }
             catch
             {
-                foreach (var added in newlySavedFiles)
-                {
-                    _fileService.DeleteFile(added);
-                }
+                CleanupFiles(newlySavedFiles);
                 throw;
             }
 
-            foreach (var oldFile in obsoleteFiles)
-            {
-                _fileService.DeleteFile(oldFile);
-            }
+            CleanupFiles(obsoleteFiles);
 
-            var updated = await _unitOfWork.Properties.GetByIdWithDetailsAsync(id);
-            return MapToDto(updated!, userId);
+            return await GetByIdAsync(id, userId);
         }
 
         public async Task<bool> DeleteAsync(int id, string userId)
@@ -176,16 +197,21 @@ namespace Maskan.API.Services
             return true;
         }
 
-        private async Task AttachValuationAsync(Property property, string locationInput, List<string> amenityNames)
+        private async Task<List<PropertyDto>> BuildDtosWithFavoritesAsync(IReadOnlyList<Property> properties, string? currentUserId)
         {
-            var parts = (locationInput ?? string.Empty).Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-            var districtName = parts.Length > 0 ? parts[0] : "New Cairo - El Lotus";
-            var cityName = parts.Length > 1 ? parts[1] : "Cairo";
+            if (properties.Count == 0) return [];
+            var savedIds = !string.IsNullOrEmpty(currentUserId)
+                ? await _unitOfWork.Properties.GetFavoritePropertyIdsAsync(currentUserId, properties.Select(p => p.PropertyId))
+                : [];
+            return properties.Select(p => MapToDto(p, savedIds.Contains(p.PropertyId))).ToList();
+        }
 
+        private async Task AttachValuationAsync(Property property, District district, List<string> amenityNames)
+        {
             var valuation = await _valuationService.PredictAsync(new ValuationRequestDto
             {
-                City = cityName,
-                District = districtName,
+                City = string.IsNullOrWhiteSpace(district.City?.CityNameEn) ? "Cairo" : district.City.CityNameEn,
+                District = string.IsNullOrWhiteSpace(district.DistrictNameEn) ? "New Cairo - El Lotus" : district.DistrictNameEn,
                 PropertyType = property.PropertyType,
                 ListingType = property.ListingType,
                 Area = (double)property.Area,
@@ -200,9 +226,8 @@ namespace Maskan.API.Services
             property.DealRating = valuation.DealRating;
         }
 
-        private async Task<List<string>> AppendImagesAsync(Property property, IEnumerable<IFormFile> files)
+        private async Task AppendImagesAsync(Property property, IEnumerable<IFormFile> files, List<string> savedPaths)
         {
-            var savedPaths = new List<string>();
             var needsPrimary = !property.PropertyImages.Any(i => i.IsPrimary);
             foreach (var file in files)
             {
@@ -215,13 +240,20 @@ namespace Maskan.API.Services
                 });
                 needsPrimary = false;
             }
-            return savedPaths;
+        }
+
+        private void CleanupFiles(IEnumerable<string> paths)
+        {
+            foreach (var path in paths)
+            {
+                _fileService.DeleteFile(path);
+            }
         }
 
         private static List<string> CollectRemovedImagePaths(Property property, string? keepImagesJson)
         {
             var removed = new List<string>();
-            if (keepImagesJson == null) return removed;
+            if (string.IsNullOrWhiteSpace(keepImagesJson)) return removed;
 
             List<string> keptList;
             try
@@ -253,16 +285,22 @@ namespace Maskan.API.Services
         private static string NormalizeImagePath(string url)
             => Uri.TryCreate(url.Trim(), UriKind.Absolute, out var abs) ? abs.AbsolutePath : url.Trim();
 
-        private async Task<int> ResolveDistrictIdAsync(CreatePropertyDto dto)
+        private async Task<District> ResolveDistrictAsync(CreatePropertyDto dto)
         {
-            if (dto.DistrictId is > 0)
+            if (dto.DistrictId.HasValue)
             {
-                var exists = await _unitOfWork.Repository<District>().AnyAsync(d => d.DistrictId == dto.DistrictId.Value);
-                if (!exists) throw new ArgumentException("Selected district does not exist");
-                return dto.DistrictId.Value;
+                if (dto.DistrictId.Value <= 0)
+                    throw new ArgumentException("Selected district does not exist");
+
+                var explicitDistrict = await _unitOfWork.Properties.GetDistrictWithCityByIdAsync(dto.DistrictId.Value);
+                if (explicitDistrict == null)
+                    throw new ArgumentException("Selected district does not exist");
+
+                return explicitDistrict;
             }
-            var district = await _unitOfWork.Properties.FindDistrictByLocationAsync(dto.Location) ?? throw new InvalidOperationException("No districts available in database.");
-            return district.DistrictId;
+
+            return await _unitOfWork.Properties.FindDistrictByLocationAsync(dto.Location)
+                ?? throw new InvalidOperationException("No districts available in database.");
         }
 
         private static List<string> ParseAmenityNames(string? amenitiesJson)
@@ -278,10 +316,8 @@ namespace Maskan.API.Services
             }
         }
 
-        private async Task AttachAmenitiesAsync(Property property, List<string> names)
+        private static void AttachMatchedAmenities(Property property, IReadOnlyList<Amenity> matched)
         {
-            if (names.Count == 0) return;
-            var matched = await _unitOfWork.Properties.GetAmenitiesByNamesAsync(names);
             foreach (var amenity in matched)
             {
                 property.PropertyAmenities.Add(new PropertyAmenity
@@ -291,9 +327,8 @@ namespace Maskan.API.Services
             }
         }
 
-        private async Task SyncAmenitiesAsync(Property property, List<string> names)
+        private static void SyncMatchedAmenities(Property property, IReadOnlyList<Amenity> matched)
         {
-            var matched = await _unitOfWork.Properties.GetAmenitiesByNamesAsync(names);
             var targetIds = matched.Select(a => a.AmenityId).ToHashSet();
 
             foreach (var existing in property.PropertyAmenities.Where(pa => !targetIds.Contains(pa.AmenityId)).ToList())
@@ -311,7 +346,7 @@ namespace Maskan.API.Services
             }
         }
 
-        private static PropertyDto MapToDto(Property p, string? currentUserId) => new()
+        private static PropertyDto MapToDto(Property p, bool isSaved) => new()
         {
             Id = p.PropertyId.ToString(),
             Title = p.Title,
@@ -328,7 +363,7 @@ namespace Maskan.API.Services
             Images = p.PropertyImages.OrderByDescending(i => i.IsPrimary).Select(i => i.FileName).ToList(),
             Latitude = p.Latitude,
             Longitude = p.Longitude,
-            IsSaved = !string.IsNullOrEmpty(currentUserId) && p.Favorites.Any(f => f.UserId == currentUserId),
+            IsSaved = isSaved,
             EstimatedFairPrice = p.EstimatedFairPrice > 0 ? p.EstimatedFairPrice : null,
             DealRating = p.DealRating,
             CreatedAt = p.CreatedAt,

@@ -36,6 +36,7 @@ namespace Maskan.API.Controllers
                     Id = n.NotificationId.ToString(),
                     Title = n.Title,
                     Body = n.Body,
+                    IsRead = n.IsRead,
                     CreatedAt = n.CreatedAt
                 })
                 .ToListAsync();

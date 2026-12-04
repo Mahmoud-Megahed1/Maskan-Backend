@@ -20,6 +20,7 @@ namespace Maskan.API.Services
                 .AsNoTracking()
                 .Where(c => c.BuyerId == userId || c.OwnerId == userId)
                 .OrderByDescending(c => c.UpdatedAt)
+                .Take(200)
                 .Select(c => new ChatSummaryDto
                 {
                     Id = c.ConversationId.ToString(),
@@ -53,58 +54,72 @@ namespace Maskan.API.Services
             if (property.OwnerId == userId)
                 throw new ArgumentException("You cannot start a chat on your own listing.");
 
-            var existing = await _context.Conversations
-                .Include(c => c.Owner)
-                .Include(c => c.Property)
-                .Include(c => c.Messages)
-                .FirstOrDefaultAsync(c => c.BuyerId == userId && c.OwnerId == property.OwnerId && c.PropertyId == propertyId);
+            var existingSummary = await ProjectChatSummaryAsync(propertyId, userId, property.OwnerId);
+            if (existingSummary != null) return existingSummary;
 
-            if (existing == null)
+            var created = new Conversation
             {
-                existing = new Conversation
-                {
-                    BuyerId = userId,
-                    OwnerId = property.OwnerId,
-                    PropertyId = propertyId,
-                    CreatedAt = DateTime.UtcNow,
-                    UpdatedAt = DateTime.UtcNow
-                };
-                _context.Conversations.Add(existing);
-                await _context.SaveChangesAsync();
+                BuyerId = userId,
+                OwnerId = property.OwnerId,
+                PropertyId = propertyId,
+                CreatedAt = DateTime.UtcNow,
+                UpdatedAt = DateTime.UtcNow
+            };
+            _context.Conversations.Add(created);
 
-                return new ChatSummaryDto
-                {
-                    Id = existing.ConversationId.ToString(),
-                    Peer = new ChatPeerDto
-                    {
-                        Id = property.OwnerId,
-                        Name = property.Owner.FullName,
-                        Avatar = property.Owner.AvatarFileName,
-                        Subtitle = property.Title
-                    },
-                    LastMessage = string.Empty,
-                    UpdatedAt = existing.UpdatedAt,
-                    Unread = 0,
-                    PropertyId = propertyId.ToString()
-                };
+            try
+            {
+                await _context.SaveChangesAsync();
+            }
+            catch (DbUpdateException)
+            {
+                _context.Entry(created).State = EntityState.Detached;
+                var concurrent = await ProjectChatSummaryAsync(propertyId, userId, property.OwnerId);
+                if (concurrent != null) return concurrent;
+                throw;
             }
 
-            var last = existing.Messages.OrderByDescending(m => m.SentAt).FirstOrDefault();
             return new ChatSummaryDto
             {
-                Id = existing.ConversationId.ToString(),
+                Id = created.ConversationId.ToString(),
                 Peer = new ChatPeerDto
                 {
-                    Id = existing.OwnerId,
-                    Name = existing.Owner.FullName,
-                    Avatar = existing.Owner.AvatarFileName,
-                    Subtitle = existing.Property?.Title ?? "Agent"
+                    Id = property.OwnerId,
+                    Name = property.Owner.FullName,
+                    Avatar = property.Owner.AvatarFileName,
+                    Subtitle = property.Title
                 },
-                LastMessage = last?.Content ?? string.Empty,
-                UpdatedAt = existing.UpdatedAt,
-                Unread = existing.Messages.Count(m => m.ReceiverId == userId && !m.IsRead),
-                PropertyId = existing.PropertyId?.ToString()
+                LastMessage = string.Empty,
+                UpdatedAt = created.UpdatedAt,
+                Unread = 0,
+                PropertyId = propertyId.ToString()
             };
+        }
+
+        private async Task<ChatSummaryDto?> ProjectChatSummaryAsync(int propertyId, string buyerId, string ownerId)
+        {
+            return await _context.Conversations
+                .AsNoTracking()
+                .Where(c => c.BuyerId == buyerId && c.OwnerId == ownerId && c.PropertyId == propertyId)
+                .Select(c => new ChatSummaryDto
+                {
+                    Id = c.ConversationId.ToString(),
+                    Peer = new ChatPeerDto
+                    {
+                        Id = c.OwnerId,
+                        Name = c.Owner.FullName,
+                        Avatar = c.Owner.AvatarFileName,
+                        Subtitle = c.Property != null ? c.Property.Title : "Agent"
+                    },
+                    LastMessage = c.Messages
+                        .OrderByDescending(m => m.SentAt)
+                        .Select(m => m.Content)
+                        .FirstOrDefault() ?? string.Empty,
+                    UpdatedAt = c.UpdatedAt,
+                    Unread = c.Messages.Count(m => m.ReceiverId == buyerId && !m.IsRead),
+                    PropertyId = c.PropertyId.HasValue ? c.PropertyId.Value.ToString() : null
+                })
+                .FirstOrDefaultAsync();
         }
 
         public async Task<IReadOnlyList<MessageDto>> GetMessagesAsync(int chatId, string userId)
@@ -123,10 +138,12 @@ namespace Maskan.API.Services
                 .Where(m => m.ConversationId == chatId && m.ReceiverId == userId && !m.IsRead)
                 .ExecuteUpdateAsync(s => s.SetProperty(m => m.IsRead, true));
 
-            return await _context.Messages
+            var latest = await _context.Messages
                 .AsNoTracking()
                 .Where(m => m.ConversationId == chatId)
-                .OrderBy(m => m.SentAt)
+                .OrderByDescending(m => m.SentAt)
+                .ThenByDescending(m => m.MessageId)
+                .Take(200)
                 .Select(m => new MessageDto
                 {
                     Id = m.MessageId.ToString(),
@@ -136,6 +153,9 @@ namespace Maskan.API.Services
                     CreatedAt = m.SentAt
                 })
                 .ToListAsync();
+
+            latest.Reverse();
+            return latest;
         }
 
         public async Task<MessageDto> SendMessageAsync(int chatId, string userId, string text)
